@@ -2,7 +2,15 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A lightweight, read-only-by-default Go cognitive executor for [JINX](https://github.com/k7airos/jinx), providing direct stateless LLM gateway calls, declarative skill loading, bounded read-only web lookup with native `WebEvidence`, and pluggable long-term memory (`none` / `hindsight`).
+A lightweight, read-only-by-default Go cognitive executor for [JINX](https://github.com/k7airos/jinx), purpose-built for automated community and creator operations across **WeChat groups, forums, and social/content platforms**. It provides direct stateless LLM gateway calls, declarative skill loading, bounded read-only web lookup with native `WebEvidence`, and pluggable long-term memory (`none` / `hindsight`).
+
+## Primary Scenarios
+
+`jinx-agent` runs behind JINX's source connectors and delivery gates to power day-to-day operations across **WeChat groups, community/technical forums (e.g. V2EX), and creator/social platforms (e.g. Bilibili)**, focusing on three core workflows:
+
+1. **Capture High-Value Information**: Distill recurring community context, member preferences, and high-signal discussions per container via pluggable long-term memory (such as Hindsight), filtering out chat noise and untrusted chatter.
+2. **Contextual User Replies**: Answer user questions, product/community FAQs, and public comment threads with low latency, declarative Skills, and verifiable read-only `web_search` / `web_fetch` (`WebEvidence`) — staying silent (`NONE`) when it should not interrupt.
+3. **Feature Request & Bug Triage**: Recognize genuine user feedback, feature requests, and bug reports inside noisy threads and follow up for minimal repro details, while delegating any actual ticket/reminder writes to JINX host policies or dedicated external interfaces/MCP. Keeping `jinx-agent` strictly read-only in v1 ensures untrusted public comments can never directly mutate host files or external systems via prompt injection.
 
 ## Architecture
 
