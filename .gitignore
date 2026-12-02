@@ -1,0 +1,18 @@
+# Binaries
+/bin/
+/jinx-agent
+*.exe
+*.out
+*.test
+
+# Local runtime & private configs
+.env
+.env.*
+configs/*.local.json
+configs/agent.json
+!configs/*.example.json
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/

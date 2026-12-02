@@ -1,0 +1,8 @@
+jinx-agent
+Copyright 2026 JINX Contributors
+
+jinx-agent source code and documentation are licensed under the Apache License,
+Version 2.0, except where a file explicitly states otherwise.
+
+jinx-agent is built exclusively with the Go standard library and has zero
+third-party Go module dependencies.
