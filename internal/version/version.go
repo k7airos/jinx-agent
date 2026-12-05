@@ -5,7 +5,7 @@ import "strings"
 // Version metadata defaults to the repository baseline release and can be
 // overridden at build time via -ldflags.
 var (
-	Version   = "0.1.0" // x-release-please-version
+	Version   = "0.1.1" // x-release-please-version
 	Commit    = "unknown"
 	BuildTime = "unknown"
 )
