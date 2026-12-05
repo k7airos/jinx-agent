@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A lightweight, read-only-by-default Go cognitive executor for [JINX](https://github.com/k7airos/jinx), purpose-built for automated community and creator operations across **WeChat groups, forums, and social/content platforms**. It provides direct stateless LLM gateway calls, declarative skill loading, bounded read-only web lookup with native `WebEvidence`, and pluggable long-term memory (`none` / `hindsight`).
+A lightweight, read-only-by-default Go cognitive executor for [JINX](https://github.com/k7airos/jinx), purpose-built for automated community and creator operations across **WeChat groups, forums, and social/content platforms**. It provides direct stateless LLM gateway calls, declarative skill loading, bounded read-only web lookup with native `WebEvidence`, and pluggable long-term memory (`none` / `file` / `hindsight`).
 
 ## Primary Scenarios
 
@@ -48,7 +48,7 @@ A lightweight, read-only-by-default Go cognitive executor for [JINX](https://git
 | **Security Isolation** | v1 strict read-only boundary: no shell, file-write, or outbound-send tools; MCP requires explicit allowlist + `readOnlyHint: true` | Broad host shell/filesystem permissions by default; larger attack surface |
 | **Gateway & Fallback** | Built around open-source **Magpie** routing groups (`group/cheap-first`) for automatic provider fallback and clean stateless `/v1/chat/completions` | Tightly coupled to single-vendor SDKs or stateful session wrappers |
 | **Web Verification (`WebEvidence`)** | `web_search` and SSRF-guarded `web_fetch` emit structured `WebEvidence` natively for JINX `model_currency` checks | Unstructured text snippets requiring brittle post-hoc scraping |
-| **Memory** | Pluggable `none` (zero-overhead default) or `hindsight` REST adapter with per-container `bank_id` isolation and fail-open hot path | Mandatory embedded vector DBs or coupled cloud memory services |
+| **Memory** | Pluggable `none` (zero-overhead default), `file` (zero-server Markdown memory reader), or `hindsight` REST adapter with per-container isolation and fail-open hot path | Mandatory embedded vector DBs or coupled cloud memory services |
 
 ## Quickstart (with Magpie)
 
@@ -107,9 +107,21 @@ Add a `jinx_agent` backend entry in JINX's `backends.json`:
 }
 ```
 
-## Optional Hindsight Memory Setup
+## Optional Long-Term Memory (`file` / `hindsight`)
 
-`jinx-agent` defaults to `memory.provider: "none"` for zero overhead. To enable persistent long-term memory via [Hindsight](https://github.com/vectorize-io/hindsight):
+`jinx-agent` defaults to `memory.provider: "none"` for zero overhead.
+
+### File Memory (`provider: "file"`, Zero Resident Server)
+
+To read bounded daily and weekly Markdown memory files produced out-of-band (for example by `jinx-memory-summarizer`) with no resident vector/embedding server:
+
+1. Start from [`configs/agent.file-memory.example.json`](configs/agent.file-memory.example.json) and point `memory.file.dir` to your absolute memory root directory (`0700` dirs, `0600` files).
+2. Per-container files are resolved under `<dir>/<sanitizedContainerID>/layer2/daily/YYYY-MM-DD.md` (newest-first, up to `windowDays`, default `7`) plus the latest `layer2/archive/weekly-YYYY-Www.md`, ranked under `maxItems` (default `8`) and `maxRunes` (default `2400`).
+3. Symlinks and group/world-readable files (`perm & 0077 != 0`) are rejected; missing container directories fail open with empty recall, and `RetainAsync` is a no-op.
+
+### Hindsight Memory (`provider: "hindsight"`)
+
+To enable persistent long-term memory via [Hindsight](https://github.com/vectorize-io/hindsight):
 
 1. Run a local Hindsight instance (default `http://127.0.0.1:8888`).
 2. If you configure a custom OpenAI-compatible embeddings endpoint on the Hindsight side, make sure the environment variable includes the `_OPENAI_` segment — e.g. `HINDSIGHT_API_EMBEDDINGS_OPENAI_BASE_URL`.

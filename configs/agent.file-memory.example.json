@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "1",
+  "server": {
+    "listenAddr": "127.0.0.1:18100",
+    "authTokenEnv": "",
+    "readTimeoutSec": 15,
+    "writeTimeoutSec": 120
+  },
+  "llm": {
+    "baseURL": "http://127.0.0.1:3425",
+    "apiKeyEnv": "MAGPIE_API_KEY",
+    "defaultModel": "group/cheap-first",
+    "defaultMaxTokens": 2048,
+    "timeoutSec": 60,
+    "omitToolChoice": false,
+    "models": [
+      {
+        "id": "group/cheap-first",
+        "label": "Magpie Cheap-First Group"
+      }
+    ]
+  },
+  "skills": {
+    "dirs": [
+      "../examples/skills"
+    ],
+    "onDemand": false,
+    "maxSkillBytes": 16384,
+    "maxTotalBytes": 32768
+  },
+  "tools": {
+    "maxSteps": 3,
+    "webSearch": {
+      "enabled": true,
+      "provider": "duckduckgo",
+      "baseURL": "",
+      "apiKeyEnv": "",
+      "maxResults": 5,
+      "timeoutSec": 15
+    },
+    "webFetch": {
+      "enabled": true,
+      "timeoutSec": 15,
+      "maxBytes": 262144,
+      "maxExcerptRunes": 8000,
+      "userAgent": "jinx-agent/0.1 (read-only)"
+    },
+    "readOnlyMCP": []
+  },
+  "memory": {
+    "provider": "file",
+    "defaultMode": "read_only",
+    "recallTimeoutMs": 500,
+    "maxRecallItems": 8,
+    "maxRecallChars": 2400,
+    "file": {
+      "dir": "/var/lib/jinx/state/memory",
+      "windowDays": 7,
+      "maxItems": 8,
+      "maxRunes": 2400
+    }
+  }
+}

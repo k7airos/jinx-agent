@@ -102,12 +102,19 @@ func run(ctx context.Context, argv []string, output io.Writer) error {
 	}
 
 	var memProvider memory.Provider = memory.NewNoneProvider()
-	if cfg.Memory.Provider == "hindsight" {
+	switch cfg.Memory.Provider {
+	case "hindsight":
 		hp, err := memory.NewHindsightProvider(cfg.Memory, nil)
 		if err != nil {
 			return err
 		}
 		memProvider = hp
+	case "file":
+		fp, err := memory.NewFileProvider(cfg.Memory)
+		if err != nil {
+			return err
+		}
+		memProvider = fp
 	}
 	defer func() { _ = memProvider.Close() }()
 

@@ -65,3 +65,65 @@ func TestHealthCatalogAuthAndExecute(t *testing.T) {
 		t.Fatalf("unexpected execute response: %+v %v", resp, err)
 	}
 }
+
+func TestHealthAndCatalogWithFileMemoryProvider(t *testing.T) {
+	memDir := t.TempDir()
+	memCfg := config.MemoryConfig{
+		Provider:    "file",
+		DefaultMode: "read_only",
+		File: config.FileMemoryConfig{
+			Dir:        memDir,
+			WindowDays: 7,
+			MaxItems:   8,
+			MaxRunes:   2400,
+		},
+	}
+	fp, err := memory.NewFileProvider(memCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fp.Close()
+
+	cfg := config.Config{
+		SchemaVersion: "1",
+		Server:        config.ServerConfig{ListenAddr: "127.0.0.1:18100"},
+		LLM:           config.LLMConfig{BaseURL: "http://127.0.0.1:3425", DefaultModel: "group/cheap-first", DefaultMaxTokens: 512},
+		Tools:         config.ToolsConfig{MaxSteps: 3},
+		Memory:        memCfg,
+	}
+	skillReg, _ := skills.Load(nil, 4096, 8192)
+	engine, err := runtime.NewEngine(cfg, stubLLM{}, skillReg, tools.NewRegistry(), fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(engine)
+
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/health", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	var health struct {
+		Memory struct {
+			Provider string `json:"provider"`
+			Enabled  bool   `json:"enabled"`
+			Healthy  bool   `json:"healthy"`
+		} `json:"memory"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &health); err != nil {
+		t.Fatal(err)
+	}
+	if health.Memory.Provider != "file" || !health.Memory.Enabled || !health.Memory.Healthy {
+		t.Fatalf("unexpected file memory health: %+v", health.Memory)
+	}
+	if strings.Contains(rec.Body.String(), memDir) {
+		t.Fatalf("health response must not leak local directory path: %s", rec.Body.String())
+	}
+
+	// Catalog reports provider name without leaking local path.
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/catalog", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"memoryProvider":"file"`) || strings.Contains(rec.Body.String(), memDir) {
+		t.Fatalf("unexpected catalog response: %d %s", rec.Code, rec.Body.String())
+	}
+}

@@ -97,12 +97,20 @@ type MCPServerConfig struct {
 }
 
 type MemoryConfig struct {
-	Provider        string          `json:"provider,omitempty"`
-	DefaultMode     string          `json:"defaultMode,omitempty"`
-	RecallTimeoutMs int             `json:"recallTimeoutMs,omitempty"`
-	MaxRecallItems  int             `json:"maxRecallItems,omitempty"`
-	MaxRecallChars  int             `json:"maxRecallChars,omitempty"`
-	Hindsight       HindsightConfig `json:"hindsight"`
+	Provider        string           `json:"provider,omitempty"`
+	DefaultMode     string           `json:"defaultMode,omitempty"`
+	RecallTimeoutMs int              `json:"recallTimeoutMs,omitempty"`
+	MaxRecallItems  int              `json:"maxRecallItems,omitempty"`
+	MaxRecallChars  int              `json:"maxRecallChars,omitempty"`
+	Hindsight       HindsightConfig  `json:"hindsight"`
+	File            FileMemoryConfig `json:"file"`
+}
+
+type FileMemoryConfig struct {
+	Dir        string `json:"dir,omitempty"`
+	WindowDays int    `json:"windowDays,omitempty"`
+	MaxItems   int    `json:"maxItems,omitempty"`
+	MaxRunes   int    `json:"maxRunes,omitempty"`
 }
 
 type HindsightConfig struct {
@@ -233,6 +241,15 @@ func (c *Config) applyDefaults() {
 	if c.Memory.Hindsight.QueueSize == 0 {
 		c.Memory.Hindsight.QueueSize = 128
 	}
+	if c.Memory.File.WindowDays == 0 {
+		c.Memory.File.WindowDays = 7
+	}
+	if c.Memory.File.MaxItems == 0 {
+		c.Memory.File.MaxItems = 8
+	}
+	if c.Memory.File.MaxRunes == 0 {
+		c.Memory.File.MaxRunes = 2400
+	}
 }
 
 func (c Config) Validate() error {
@@ -323,7 +340,7 @@ func (c Config) Validate() error {
 		}
 	}
 	switch c.Memory.Provider {
-	case "none", "hindsight":
+	case "none", "hindsight", "file":
 	default:
 		return fmt.Errorf("unsupported memory.provider %q", c.Memory.Provider)
 	}
@@ -344,6 +361,21 @@ func (c Config) Validate() error {
 		}
 		if c.Memory.Hindsight.BatchSize < 1 || c.Memory.Hindsight.BatchSize > 100 || c.Memory.Hindsight.FlushIntervalSec < 1 || c.Memory.Hindsight.FlushIntervalSec > 300 || c.Memory.Hindsight.QueueSize < 1 || c.Memory.Hindsight.QueueSize > 4096 {
 			return errors.New("memory.hindsight batch/queue settings out of range")
+		}
+	}
+	if c.Memory.Provider == "file" {
+		dir := strings.TrimSpace(c.Memory.File.Dir)
+		if dir == "" || !filepath.IsAbs(dir) || strings.ContainsRune(dir, 0) {
+			return errors.New("memory.file.dir must be a non-empty absolute path")
+		}
+		if c.Memory.File.WindowDays < 1 || c.Memory.File.WindowDays > 30 {
+			return errors.New("memory.file.windowDays must be 1..30")
+		}
+		if c.Memory.File.MaxItems < 1 || c.Memory.File.MaxItems > 50 {
+			return errors.New("memory.file.maxItems must be 1..50")
+		}
+		if c.Memory.File.MaxRunes < 200 || c.Memory.File.MaxRunes > 32000 {
+			return errors.New("memory.file.maxRunes must be 200..32000")
 		}
 	}
 	return nil

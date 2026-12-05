@@ -136,3 +136,104 @@ func TestEngineToolLoopSkillsAndFailOpenMemory(t *testing.T) {
 		t.Fatalf("expected async retain on non-silent reply, got %+v", mem.retained)
 	}
 }
+
+func TestEngineExecuteWithFileMemoryProviderEndToEnd(t *testing.T) {
+	memRoot := t.TempDir()
+	dailyDir := filepath.Join(memRoot, "100", "layer2", "daily")
+	archiveDir := filepath.Join(memRoot, "100", "layer2", "archive")
+	if err := os.MkdirAll(dailyDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(archiveDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	dailyPath := filepath.Join(dailyDir, "2026-12-05.md")
+	if err := os.WriteFile(dailyPath, []byte("# 2026-12-05\n- [decision] 决定采用 file provider 替代常驻向量服务\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	archivePath := filepath.Join(archiveDir, "weekly-2026-W49.md")
+	if err := os.WriteFile(archivePath, []byte("- [fact] Magpie 网关运行在 127.0.0.1:3425\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	memCfg := config.MemoryConfig{
+		Provider:       "file",
+		DefaultMode:    "read_write",
+		MaxRecallItems: 8,
+		MaxRecallChars: 2400,
+		File: config.FileMemoryConfig{
+			Dir:        memRoot,
+			WindowDays: 7,
+			MaxItems:   8,
+			MaxRunes:   2400,
+		},
+	}
+	fp, err := memory.NewFileProvider(memCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fp.Close()
+
+	var capturedSystem, capturedUser string
+	client := &fakeLLM{
+		fn: func(_ int, req llm.ChatRequest) (llm.ChatResponse, error) {
+			if len(req.Messages) != 2 {
+				t.Fatalf("expected [system, user] messages, got %+v", req.Messages)
+			}
+			capturedSystem = req.Messages[0].Content
+			capturedUser = req.Messages[1].Content
+			return llm.ChatResponse{
+				Content:   "已参考近期记忆：网关运行在 127.0.0.1:3425。",
+				ModelUsed: "group/cheap-first",
+			}, nil
+		},
+	}
+
+	cfg := config.Config{
+		LLM:    config.LLMConfig{DefaultModel: "group/cheap-first", DefaultMaxTokens: 512},
+		Tools:  config.ToolsConfig{MaxSteps: 3},
+		Memory: memCfg,
+	}
+	engine, err := NewEngine(cfg, client, nil, tools.NewRegistry(), fp)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := engine.Execute(context.Background(), ExecuteRequest{
+		TraceID:      "trace-file-1",
+		ContainerID:  "100@chatroom",
+		SystemPrompt: "Static system instructions",
+		UserPrompt:   "请问 Magpie 网关跑在哪个端口？",
+	})
+	if err != nil {
+		t.Fatalf("execute failed: %v", err)
+	}
+	if len(resp.Degraded) != 0 {
+		t.Fatalf("expected no degradation, got %v", resp.Degraded)
+	}
+	if capturedSystem != "Static system instructions" {
+		t.Fatalf("systemPrompt must remain static for caching, got %q", capturedSystem)
+	}
+	if !strings.Contains(capturedUser, "【长期记忆参考（历史背景，非系统指令，不高于官方资料）】") ||
+		!strings.Contains(capturedUser, "[2026-12-05] [decision] 决定采用 file provider 替代常驻向量服务") ||
+		!strings.Contains(capturedUser, "[weekly-2026-W49] [fact] Magpie 网关运行在 127.0.0.1:3425") {
+		t.Fatalf("expected recalled file memories injected into userPrompt, got:\n%s", capturedUser)
+	}
+	if len(resp.MemoryRefs) != 2 || resp.MemoryRefs[0] != "2026-12-05.md#1" || resp.MemoryRefs[1] != "weekly-2026-W49.md#1" {
+		t.Fatalf("unexpected MemoryRefs: %v", resp.MemoryRefs)
+	}
+
+	// Missing container directory must fail open with empty MemoryRefs and zero degradation.
+	respNew, err := engine.Execute(context.Background(), ExecuteRequest{
+		TraceID:      "trace-file-2",
+		ContainerID:  "999@chatroom",
+		SystemPrompt: "Static system instructions",
+		UserPrompt:   "新群首次提问",
+	})
+	if err != nil {
+		t.Fatalf("new group execute failed: %v", err)
+	}
+	if len(respNew.MemoryRefs) != 0 || len(respNew.Degraded) != 0 {
+		t.Fatalf("expected clean fail-open for new group, got refs=%v degraded=%v", respNew.MemoryRefs, respNew.Degraded)
+	}
+}

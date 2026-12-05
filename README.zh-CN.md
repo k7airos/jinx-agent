@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-轻量级、默认严格只读（v1 Read-Only）的 Go 语言认知执行器，为 [JINX](https://github.com/k7airos/jinx) 提供面向 **微信群自动运营、各类论坛与自媒体平台** 的核心处理能力：直连无状态模型网关、声明式 Skill 加载、受控只读联网（原生输出 `WebEvidence`）以及可插拔长期记忆（`none` / `hindsight`）。
+轻量级、默认严格只读（v1 Read-Only）的 Go 语言认知执行器，为 [JINX](https://github.com/k7airos/jinx) 提供面向 **微信群自动运营、各类论坛与自媒体平台** 的核心处理能力：直连无状态模型网关、声明式 Skill 加载、受控只读联网（原生输出 `WebEvidence`）以及可插拔长期记忆（`none` / `file` / `hindsight`）。
 
 ## 核心使用场景
 
@@ -48,7 +48,7 @@
 | **安全隔离** | v1 严格只读边界：无 Shell、无写文件、无发信工具；外部 MCP 须同时满足白名单且声明 `readOnlyHint: true` | 默认开放宿主机 Shell / 文件系统权限，攻击面更大 |
 | **网关与容灾回退** | 原生围绕开源 **Magpie** 路由组（`group/cheap-first`）设计，自动多上游回退，无状态直连 `/v1/chat/completions` | 强耦合单一厂商 SDK 或重型有状态会话封装 |
 | **联网核验（`WebEvidence`）** | `web_search` 与带 SSRF 防护的 `web_fetch` 原生输出结构化 `WebEvidence`，直连 JINX `model_currency` 核验 | 仅返回非结构化文本片段，依赖脆弱的后处理解析 |
-| **长期记忆** | 默认 `none` 零开销；可选 `hindsight` REST 适配器，按 `containerId` 隔离 `bank_id`，热路径超时 fail-open | 强制内置向量库或绑定云端记忆服务 |
+| **长期记忆** | 默认 `none` 零开销；可选零常驻服务的 `file` Markdown 记忆读取器或 `hindsight` REST 适配器，按 `containerId` 隔离，热路径 fail-open | 强制内置向量库或绑定云端记忆服务 |
 
 ## 快速开始（搭配 Magpie）
 
@@ -107,9 +107,21 @@ make build
 }
 ```
 
-## 可选接入 Hindsight 长期记忆
+## 可选接入长期记忆（`file` / `hindsight`）
 
-`jinx-agent` 默认采用 `memory.provider: "none"` 零开销运行。如需启用 [Hindsight](https://github.com/vectorize-io/hindsight) 长期记忆：
+`jinx-agent` 默认采用 `memory.provider: "none"` 零开销运行。
+
+### 文件记忆（`provider: "file"`，零常驻向量/模型服务）
+
+如需直接读取由外部定时摘要插件（如 `jinx-memory-summarizer`）生成的有界 Markdown 记忆文件：
+
+1. 参考 [`configs/agent.file-memory.example.json`](configs/agent.file-memory.example.json)，将 `memory.file.dir` 配置为记忆根目录的绝对路径（目录 `0700`、文件 `0600`）。
+2. 按容器读取 `<dir>/<sanitizedContainerID>/layer2/daily/YYYY-MM-DD.md`（按日期倒序最多 `windowDays` 天，默认 `7`）与最新 `layer2/archive/weekly-YYYY-Www.md`，在 `maxItems`（默认 `8`）和 `maxRunes`（默认 `2400`）预算内结合轻量词频/汉字二元组 IDF 召回相关条目。
+3. 自动拒绝符号链接及组/其他用户可读文件（`perm & 0077 != 0`）；新群目录缺失时 fail-open 返回空结果，`RetainAsync` 为空操作。
+
+### Hindsight 长期记忆（`provider: "hindsight"`）
+
+如需启用 [Hindsight](https://github.com/vectorize-io/hindsight) 长期记忆：
 
 1. 启动本地 Hindsight 服务（默认 `http://127.0.0.1:8888`）。
 2. 若在 Hindsight 侧配置自定义 OpenAI-compatible Embedding 端点，注意环境变量名需要包含 `_OPENAI_` 段（例如 `HINDSIGHT_API_EMBEDDINGS_OPENAI_BASE_URL`）。
